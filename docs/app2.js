@@ -196,6 +196,31 @@ function sortedCoins() {
   return arr;
 }
 
+function renderMovers(view, controls) {
+  document.querySelectorAll(".movers").forEach((e) => e.remove());
+  if (state.coins.length === 0 || state.category === "__watchlist") return;
+  const key = pctKey();
+  const withChg = state.coins.filter((c) => c[key] != null && isFinite(c[key]));
+  if (withChg.length < 2) return;
+  const gainers = [...withChg].sort((a, b) => b[key] - a[key]).slice(0, 5);
+  const losers = [...withChg].sort((a, b) => a[key] - b[key]).slice(0, 5);
+  const rl = RANGES.find((r) => r.id === state.range);
+  const box = el("div", "movers");
+  const col = (title, arr, cls) => `
+    <div class="mover-col">
+      <div class="mover-title ${cls}">${title} · ${rl.label}</div>
+      ${arr.map((c) => `
+        <div class="mover-row" data-id="${esc(c.id)}">
+          <img src="${c.image}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">
+          <span class="mover-sym">${esc(c.symbol.toUpperCase())}</span>
+          <span class="mover-pct ${cls}">${fmtPct(c[key])}</span>
+        </div>`).join("")}
+    </div>`;
+  box.innerHTML = col("Top 5 Gainers", gainers, "up") + col("Top 5 Losers", losers, "down");
+  controls.after(box);
+  box.querySelectorAll(".mover-row").forEach((r) => { r.onclick = () => openDetail(r.dataset.id); });
+}
+
 function renderList() {
   let list = document.querySelector(".coin-list");
   const view = document.getElementById("market-view");
@@ -211,6 +236,7 @@ function renderList() {
     view.appendChild(list);
     return;
   }
+  renderMovers(view, controls);
   const asOf = state.coinsAsOf ? ago(state.coinsAsOf) : "";
   const stale = state.coinsAsOf && Date.now() - state.coinsAsOf > 15 * 60000;
   status.innerHTML = state.coins.length

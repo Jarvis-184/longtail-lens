@@ -133,3 +133,11 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 32px; }
 .skeleton { color: var(--muted); text-align: center; padding: 30px 0; font-size: 14px; }
 
 .appfoot { max-width: 720px; margin: 0 auto; padding: 0 16px 28px; color: var(--muted); font-size: 12px; text-align: center; }
+
+.movers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.mover-col { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
+.mover-title { font-size: 12px; font-weight: 700; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .04em; }
+.mover-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; font-size: 13px; }
+.mover-row img { width: 20px; height: 20px; border-radius: 50%; background: var(--blue-soft); }
+.mover-row .mover-sym { font-weight: 600; flex: 1; }
+.mover-row .mover-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
