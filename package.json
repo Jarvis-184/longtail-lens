@@ -1,0 +1,17 @@
+{
+  "name": "longtail-lens",
+  "version": "0.1.0",
+  "description": "Token due-diligence agent for Solana: every figure in the memo links to the CoinGecko/GeckoTerminal data behind it.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "lens": "tsx src/cli.ts",
+    "test": "tsx test/run.ts"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  }
+}
