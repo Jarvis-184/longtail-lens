@@ -397,7 +397,7 @@ async function buildMemo(coin, mint, card) {
 
   fact(`Price ${fmtMoney(md.current_price?.[state.currency])} (24h ${fmtPct(md.price_change_percentage_24h_in_currency?.[state.currency])}, 7d ${fmtPct(md.price_change_percentage_7d_in_currency?.[state.currency])}, 30d ${fmtPct(md.price_change_percentage_30d_in_currency?.[state.currency])})`, cgUrl);
   fact(`Market cap ${fmtMoney(md.market_cap?.[state.currency])} · rank ${md.market_cap_rank ?? "unranked"} · 24h volume ${fmtMoney(md.total_volume?.[state.currency])}`, cgUrl);
-  fact(`Circulating supply ${md.circulating_supply ? md.circulating_supply.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "not reported by CoinGecko"}${md.ath?.[state.currency] ? ` · ATH ${fmtMoney(md.ath[VS])}` : ""}`, cgUrl);
+  fact(`Circulating supply ${md.circulating_supply ? md.circulating_supply.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "not reported by CoinGecko"}${md.ath?.[state.currency] ? ` · ATH ${fmtMoney(md.ath[state.currency])}` : ""}`, cgUrl);
   if (mint) fact(`Solana mint ${mint}`, cgUrl); else fact(`No Solana contract listed by CoinGecko`, cgUrl);
 
   try {
