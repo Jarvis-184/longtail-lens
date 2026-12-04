@@ -353,7 +353,6 @@ async function openDetail(id) {
 }
 function renderDetail(root, coin) {
   const md = coin.market_data || {};
-  let vol30 = null, topLiq = null, poolCount = null, buys = null, sells = null, top10pct = null, rpcTried = false;
   const mint = coin.platforms?.solana || null;
   const chg = md.price_change_percentage_24h_in_currency?.[state.currency];
   const spark = md.sparkline_7d?.price || [];
@@ -403,6 +402,7 @@ async function buildMemo(coin, mint, card) {
   const addSource = (u) => { if (!sources.includes(u)) sources.push(u); return sources.indexOf(u) + 1; };
   const fact = (text, url) => facts.push({ text, n: url ? addSource(url) : null });
   const md = coin.market_data || {};
+  let vol30 = null, topLiq = null, poolCount = null, buys = null, sells = null, top10pct = null, rpcTried = false;
   const cgUrl = `${CG}/coins/${coin.id}?localization=false&tickers=false&community_data=false&developer_data=false`;
 
   fact(`Price ${fmtMoney(md.current_price?.[state.currency])} (24h ${fmtPct(md.price_change_percentage_24h_in_currency?.[state.currency])}, 7d ${fmtPct(md.price_change_percentage_7d_in_currency?.[state.currency])}, 30d ${fmtPct(md.price_change_percentage_30d_in_currency?.[state.currency])})`, cgUrl);
