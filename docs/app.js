@@ -49,7 +49,7 @@ const cache = new Map();
 async function api(base, path, ttlMin = 10) {
   const url = `${base}${path}`;
   const hit = cache.get(url);
-  if (hit && Date.now() - hit.at < ttlMin * 60000) return { ...hit.data, __asOf: hit.at };
+  if (hit && Date.now() - hit.at < ttlMin * 60000) { hit.data.__asOf = hit.at; return hit.data; }
   const res = await fetch(url);
   if (res.status === 429) {
     const err = new Error("CoinGecko rate limit reached — retry in about a minute.");
@@ -59,7 +59,8 @@ async function api(base, path, ttlMin = 10) {
   if (!res.ok) throw new Error(`${base.includes("geckoterminal") ? "GeckoTerminal" : "CoinGecko"} returned HTTP ${res.status}`);
   const data = await res.json();
   cache.set(url, { at: Date.now(), data });
-  return { ...data, __asOf: Date.now() };
+  data.__asOf = Date.now();
+  return data;
 }
 const cgMarketsUrl = (p) =>
   `/coins/markets?vs_currency=${VS}&order=volume_desc&per_page=${PER_PAGE}&page=${p}&sparkline=true&price_change_percentage=24h,7d,30d,1y`;
@@ -154,7 +155,10 @@ async function loadMarket() {
       state.coinsAsOf = d.__asOf;
     }
   } catch (e) {
+    state.loading = false;
+    renderList();
     showError(e.message);
+    return;
   }
   state.loading = false;
   renderList();
@@ -263,7 +267,7 @@ async function doSearch(q) {
         state.coins = d; state.coinsAsOf = d.__asOf;
       }
     }
-  } catch (e) { showError(e.message); }
+  } catch (e) { state.loading = false; renderList(); showError(e.message); return; }
   state.loading = false; renderList();
 }
 
