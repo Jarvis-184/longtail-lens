@@ -24,6 +24,7 @@ const RANGES = [
   { id: "1y", label: "1Y" },
 ];
 const SORTS = [
+  { id: "mcap_desc", label: "MCap" },
   { id: "volume_desc", label: "Vol" },
   { id: "name_asc", label: "A-Z" },
   { id: "price_desc", label: "Price" },
@@ -34,7 +35,7 @@ const PER_PAGE = 50;
 const state = {
   currency: localStorage.getItem("ll_ccy") || "usd",
   category: null,
-  sort: "volume_desc",
+  sort: "mcap_desc",
   range: "24h",
   page: 1,
   coins: [],
@@ -63,7 +64,7 @@ async function api(base, path, ttlMin = 10) {
   return data;
 }
 const cgMarketsUrl = (p) =>
-  `/coins/markets?vs_currency=${state.currency}&order=volume_desc&per_page=${PER_PAGE}&page=${p}&sparkline=true&price_change_percentage=24h,7d,30d,1y`;
+  `/coins/markets?vs_currency=${state.currency}&order=${state.sort === "volume_desc" ? "volume_desc" : "market_cap_desc"}&per_page=${PER_PAGE}&page=${p}&sparkline=true&price_change_percentage=24h,7d,30d,1y`;
 
 /* ---------- formatting ---------- */
 function cur() { return state.currency === "idr" ? "Rp" : "$"; }
@@ -136,7 +137,11 @@ function renderChips() {
   const wrap = el("div", "chips chips-small");
   for (const s of SORTS) {
     const b = el("button", "chip" + (state.sort === s.id ? " active" : ""), esc(s.label));
-    b.onclick = () => { state.sort = s.id; renderChips(); renderList(); };
+    b.onclick = () => {
+      const serverSort = s.id === "mcap_desc" || s.id === "volume_desc";
+      if (serverSort && s.id !== state.sort) { state.sort = s.id; state.page = 1; renderChips(); loadMarket(); }
+      else { state.sort = s.id; renderChips(); renderList(); }
+    };
     wrap.appendChild(b);
   }
   wrap.appendChild(el("span", null, "&nbsp;·&nbsp;"));
@@ -190,7 +195,8 @@ async function loadMarket() {
 
 function sortedCoins() {
   const arr = [...state.coins];
-  if (state.sort === "name_asc") arr.sort((a, b) => a.name.localeCompare(b.name));
+  if (state.sort === "mcap_desc") arr.sort((a, b) => (b.market_cap || 0) - (a.market_cap || 0));
+  else if (state.sort === "name_asc") arr.sort((a, b) => a.name.localeCompare(b.name));
   else if (state.sort === "price_desc") arr.sort((a, b) => (b.current_price || 0) - (a.current_price || 0));
   else if (state.sort === "chg_desc") arr.sort((a, b) => (b[pctKey()] ?? -1e9) - (a[pctKey()] ?? -1e9));
   return arr;
