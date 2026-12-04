@@ -52,6 +52,25 @@ must be a real https URL.
 
 See [examples/jupiter.md](examples/jupiter.md) — a live memo for JUP.
 
+
+## Web app (live demo)
+
+**https://jarvis-184.github.io/longtail-lens/**
+
+A mobile-first market browser plus the memo agent, all client-side against the
+free public APIs — no backend, no keys, no wallet:
+
+- Market tab: coin list (name, volume, price, colored 24h change) priced in
+  IDR, search by name / ticker / Solana mint, category filters (Layer 1,
+  Layer 2, Web3, NFT, DeFi, Tokenized stocks), sort by volume / A-Z / price /
+  24h, 1D-1W-1M-1Y change ranges, and a star watchlist (localStorage).
+- Coin page: stats, 7-day sparkline, and a **Generate memo** button — the
+  agent fetches CoinGecko market data, the 30-day series and GeckoTerminal
+  Solana pools, and writes a memo where every figure links to its source
+  endpoint. Missing or stale data is flagged inline, never estimated.
+- Attribution: every data block links to the CoinGecko or GeckoTerminal
+  endpoint it came from.
+
 ## How it works
 
 ```
