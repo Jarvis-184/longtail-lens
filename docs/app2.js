@@ -61,6 +61,10 @@ async function api(base, path, ttlMin = 10) {
   const data = await res.json();
   cache.set(url, { at: Date.now(), data });
 
+  data.__asOf = Date.now();
+  return data;
+}
+
 const RPC = "https://api.mainnet-beta.solana.com";
 async function rpc(method, params) {
   const res = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
@@ -69,9 +73,7 @@ async function rpc(method, params) {
   if (j.error) throw new Error(j.error.message || "Solana RPC error");
   return j.result;
 }
-  data.__asOf = Date.now();
-  return data;
-}
+
 const cgMarketsUrl = (p) =>
   `/coins/markets?vs_currency=${state.currency}&order=${state.sort === "volume_desc" ? "volume_desc" : "market_cap_desc"}&per_page=${PER_PAGE}&page=${p}&sparkline=true&price_change_percentage=24h,7d,30d,1y`;
 
