@@ -65,14 +65,6 @@ async function api(base, path, ttlMin = 10) {
   return data;
 }
 
-const RPC = "https://api.mainnet-beta.solana.com";
-async function rpc(method, params) {
-  const res = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
-  if (!res.ok) throw new Error(`Solana RPC returned HTTP ${res.status}`);
-  const j = await res.json();
-  if (j.error) throw new Error(j.error.message || "Solana RPC error");
-  return j.result;
-}
 
 const cgMarketsUrl = (p) =>
   `/coins/markets?vs_currency=${state.currency}&order=${state.sort === "volume_desc" ? "volume_desc" : "market_cap_desc"}&per_page=${PER_PAGE}&page=${p}&sparkline=true&price_change_percentage=24h,7d,30d,1y`;
@@ -404,7 +396,7 @@ async function buildMemo(coin, mint, card) {
   const addSource = (u) => { if (!sources.includes(u)) sources.push(u); return sources.indexOf(u) + 1; };
   const fact = (text, url) => facts.push({ text, n: url ? addSource(url) : null });
   const md = coin.market_data || {};
-  let vol30 = null, topLiq = null, poolCount = null, buys = null, sells = null, top10pct = null, rpcTried = false;
+  let vol30 = null, topLiq = null, poolCount = null, buys = null, sells = null, top10pct = null, gtInfo = null;
   const cgUrl = `${CG}/coins/${coin.id}?localization=false&tickers=false&community_data=false&developer_data=false`;
 
   fact(`Price ${fmtMoney(md.current_price?.[state.currency])} (24h ${fmtPct(md.price_change_percentage_24h_in_currency?.[state.currency])}, 7d ${fmtPct(md.price_change_percentage_7d_in_currency?.[state.currency])}, 30d ${fmtPct(md.price_change_percentage_30d_in_currency?.[state.currency])})`, cgUrl);
@@ -445,17 +437,24 @@ async function buildMemo(coin, mint, card) {
   }
 
   if (mint) {
-    rpcTried = true;
+    const infoUrl = `${GT}/networks/solana/tokens/${mint}/info`;
     try {
-      const sup = await rpc("getTokenSupply", [mint]);
-      const lac = await rpc("getTokenLargestAccounts", [mint]);
-      const supplyUi = sup?.value?.uiAmount;
-      const top10 = (lac?.value || []).slice(0, 10).reduce((a, x) => a + (x.uiAmount || 0), 0);
-      if (supplyUi) {
-        top10pct = (top10 / supplyUi) * 100;
-        fact(`On-chain total supply ${supplyUi.toLocaleString("en-US", { maximumFractionDigits: 0 })} · top 10 holder accounts ${top10pct.toFixed(1)}% of supply (Solana RPC)`, RPC);
-      } else fact(`Solana RPC returned no supply figure for this mint`, RPC);
-    } catch (e) { fact(`Solana RPC on-chain data unavailable right now (${e.message})`, RPC); }
+      const info = await api(GT, `/networks/solana/tokens/${mint}/info`, 15);
+      const a = info?.data?.attributes || {};
+      gtInfo = a;
+      const holders = a.holders?.count;
+      const t10 = a.holders?.distribution_percentage?.top_10;
+      if (t10 != null) top10pct = Number(t10);
+      const parts = [];
+      if (holders != null) parts.push(`${holders.toLocaleString("en-US")} holder accounts`);
+      if (top10pct != null) parts.push(`top 10 hold ${top10pct.toFixed(1)}% of supply`);
+      if (a.mint_authority != null) parts.push(`mint authority ${a.mint_authority === "no" ? "revoked" : "active"}`);
+      if (a.freeze_authority != null) parts.push(`freeze authority ${a.freeze_authority === "no" ? "revoked" : "active"}`);
+      if (a.is_honeypot != null) parts.push(`honeypot check: ${a.is_honeypot}`);
+      if (a.gt_score != null) parts.push(`GeckoTerminal score ${Number(a.gt_score).toFixed(0)}/100`);
+      if (parts.length) fact(`On-chain token security (Solana, via GeckoTerminal): ${parts.join(" · ")}`, infoUrl);
+      else fact(`GeckoTerminal has no on-chain token info for this mint`, infoUrl);
+    } catch (e) { fact(`GeckoTerminal token info unavailable right now (${e.message})`, infoUrl); }
   }
 
   if (mint) {
@@ -482,6 +481,16 @@ async function buildMemo(coin, mint, card) {
     if (top10pct != null) {
       if (top10pct > 80) { score -= 25; reasons.push([-25, `top 10 holder accounts control ${top10pct.toFixed(1)}% of supply`]); }
       else if (top10pct > 50) { score -= 10; reasons.push([-10, `top 10 holder accounts control ${top10pct.toFixed(1)}% of supply`]); }
+    }
+    if (gtInfo) {
+      if (gtInfo.is_honeypot === "yes") { score -= 50; reasons.push([-50, `flagged as honeypot by GeckoTerminal`]); }
+      if (gtInfo.freeze_authority != null && gtInfo.freeze_authority !== "no") { score -= 15; reasons.push([-15, `freeze authority is active`]); }
+      if (gtInfo.mint_authority != null && gtInfo.mint_authority !== "no") { score -= 10; reasons.push([-10, `mint authority is active`]); }
+      const gts = gtInfo.gt_score != null ? Number(gtInfo.gt_score) : null;
+      if (gts != null) {
+        if (gts < 40) { score -= 15; reasons.push([-15, `GeckoTerminal score ${gts.toFixed(0)}/100 is low`]); }
+        else if (gts < 60) { score -= 5; reasons.push([-5, `GeckoTerminal score ${gts.toFixed(0)}/100 is middling`]); }
+      }
     }
     score = Math.max(0, Math.min(100, score));
     const label = score >= 70 ? "lower on-chain risk" : score >= 40 ? "elevated on-chain risk" : "high on-chain risk";
