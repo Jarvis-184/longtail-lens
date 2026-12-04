@@ -5,8 +5,7 @@
 
 const CG = "https://api.coingecko.com/api/v3";
 const GT = "https://api.geckoterminal.com/api/v2";
-const VS = "idr";
-const CURRENCY = "Rp";
+
 
 const CATEGORIES = [
   { id: null, label: "All" },
@@ -33,6 +32,7 @@ const SORTS = [
 const PER_PAGE = 50;
 
 const state = {
+  currency: localStorage.getItem("ll_ccy") || "usd",
   category: null,
   sort: "volume_desc",
   range: "24h",
@@ -63,11 +63,13 @@ async function api(base, path, ttlMin = 10) {
   return data;
 }
 const cgMarketsUrl = (p) =>
-  `/coins/markets?vs_currency=${VS}&order=volume_desc&per_page=${PER_PAGE}&page=${p}&sparkline=true&price_change_percentage=24h,7d,30d,1y`;
+  `/coins/markets?vs_currency=${state.currency}&order=volume_desc&per_page=${PER_PAGE}&page=${p}&sparkline=true&price_change_percentage=24h,7d,30d,1y`;
 
 /* ---------- formatting ---------- */
+function cur() { return state.currency === "idr" ? "Rp" : "$"; }
 function fmtMoney(n) {
   if (n == null || !isFinite(n)) return "n/a";
+  const CURRENCY = cur();
   if (n >= 1e12) return `${CURRENCY}${(n / 1e12).toFixed(2)}T`;
   if (n >= 1e9) return `${CURRENCY}${(n / 1e9).toFixed(2)}B`;
   if (n >= 1e6) return `${CURRENCY}${(n / 1e6).toFixed(2)}M`;
@@ -78,11 +80,18 @@ function fmtMoney(n) {
 }
 function fmtVol(n) {
   if (n == null || !isFinite(n)) return "n/a";
-  if (n >= 1e12) return `${(n / 1e12).toLocaleString("id-ID", { maximumFractionDigits: 0 })} T`;
-  if (n >= 1e9) return `${(n / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 1 })} M`;
-  if (n >= 1e6) return `${(n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)} rb`;
-  return `${n.toFixed(0)}`;
+  if (state.currency === "idr") {
+    if (n >= 1e12) return `${(n / 1e12).toLocaleString("id-ID", { maximumFractionDigits: 0 })} T`;
+    if (n >= 1e9) return `${(n / 1e9).toLocaleString("id-ID", { maximumFractionDigits: 1 })} M`;
+    if (n >= 1e6) return `${(n / 1e6).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt`;
+    if (n >= 1e3) return `${(n / 1e3).toFixed(1)} rb`;
+    return `${n.toFixed(0)}`;
+  }
+  if (n >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
+  if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
+  return `$${n.toFixed(0)}`;
 }
 function fmtPct(n) {
   if (n == null || !isFinite(n)) return "n/a";
@@ -136,6 +145,19 @@ function renderChips() {
     b.onclick = () => { state.range = r.id; renderChips(); renderList(); };
     wrap.appendChild(b);
   }
+  wrap.appendChild(el("span", null, "&nbsp;·&nbsp;"));
+  for (const ccy of ["usd", "idr"]) {
+    const b = el("button", "chip" + (state.currency === ccy ? " active" : ""), ccy.toUpperCase());
+    b.onclick = () => {
+      state.currency = ccy;
+      localStorage.setItem("ll_ccy", ccy);
+      state.page = 1;
+      renderChips(); loadMarket();
+      const d = location.hash.match(/#\/coin\/(.+)/);
+      if (d) openDetail(d[1]);
+    };
+    wrap.appendChild(b);
+  }
   sort.replaceWith(wrap); wrap.id = "sort-chips";
 }
 
@@ -147,7 +169,7 @@ async function loadMarket() {
       const ids = [...state.watchlist];
       if (ids.length === 0) { state.coins = []; state.coinsAsOf = Date.now(); }
       else {
-        const d = await api(CG, `/coins/markets?vs_currency=${VS}&ids=${ids.join(",")}&sparkline=true&price_change_percentage=24h,7d,30d,1y`);
+        const d = await api(CG, `/coins/markets?vs_currency=${state.currency}&ids=${ids.join(",")}&sparkline=true&price_change_percentage=24h,7d,30d,1y`);
         state.coins = d; state.coinsAsOf = d.__asOf;
       }
     } else {
@@ -265,7 +287,7 @@ async function doSearch(q) {
       const ids = (s.coins || []).slice(0, PER_PAGE).map((c) => c.id);
       if (ids.length === 0) { state.coins = []; }
       else {
-        const d = await api(CG, `/coins/markets?vs_currency=${VS}&ids=${ids.join(",")}&sparkline=true&price_change_percentage=24h,7d,30d,1y`);
+        const d = await api(CG, `/coins/markets?vs_currency=${state.currency}&ids=${ids.join(",")}&sparkline=true&price_change_percentage=24h,7d,30d,1y`);
         state.coins = d; state.coinsAsOf = d.__asOf;
       }
     }
@@ -291,7 +313,7 @@ async function openDetail(id) {
 function renderDetail(root, coin) {
   const md = coin.market_data || {};
   const mint = coin.platforms?.solana || null;
-  const chg = md.price_change_percentage_24h_in_currency?.[VS];
+  const chg = md.price_change_percentage_24h_in_currency?.[state.currency];
   const spark = md.sparkline_7d?.price || [];
   const asOf = coin.__asOf;
   root.innerHTML = "";
@@ -305,7 +327,7 @@ function renderDetail(root, coin) {
         <div class="note">Rank ${md.market_cap_rank ?? "unranked"} · ${(coin.categories || []).filter(Boolean).slice(0, 3).map(esc).join(" · ") || "uncategorized"}</div>
       </div>
     </div>
-    <div class="detail-price">${fmtMoney(md.current_price?.[VS])}</div>
+    <div class="detail-price">${fmtMoney(md.current_price?.[state.currency])}</div>
     <div class="detail-chg ${chg == null ? "" : chg >= 0 ? "up" : "down"}">${chg == null ? "24h n/a" : (chg >= 0 ? "↗ " : "↘ ") + fmtPct(chg) + " (24h)"}</div>
     <div class="note">as of ${ago(asOf)} · <a href="${CG}/coins/${coin.id}?localization=false&tickers=false&community_data=false&developer_data=false" target="_blank" rel="noopener">source</a></div>`;
   if (spark.length > 1) {
@@ -315,12 +337,12 @@ function renderDetail(root, coin) {
   }
   const stats = el("div", "stat-grid");
   const add = (k, v) => { stats.innerHTML += `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`; };
-  add("Market cap", fmtMoney(md.market_cap?.[VS]));
-  add("Volume 24h", fmtMoney(md.total_volume?.[VS]));
-  add("7d", fmtPct(md.price_change_percentage_7d_in_currency?.[VS]));
-  add("30d", fmtPct(md.price_change_percentage_30d_in_currency?.[VS]));
+  add("Market cap", fmtMoney(md.market_cap?.[state.currency]));
+  add("Volume 24h", fmtMoney(md.total_volume?.[state.currency]));
+  add("7d", fmtPct(md.price_change_percentage_7d_in_currency?.[state.currency]));
+  add("30d", fmtPct(md.price_change_percentage_30d_in_currency?.[state.currency]));
   add("Circulating", md.circulating_supply ? md.circulating_supply.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "n/a");
-  add("ATH", fmtMoney(md.ath?.[VS]));
+  add("ATH", fmtMoney(md.ath?.[state.currency]));
   head.appendChild(stats);
   if (mint) head.innerHTML += `<div class="mint-line">Solana mint: ${esc(mint)}</div>`;
   root.appendChild(head);
@@ -341,22 +363,22 @@ async function buildMemo(coin, mint, card) {
   const md = coin.market_data || {};
   const cgUrl = `${CG}/coins/${coin.id}?localization=false&tickers=false&community_data=false&developer_data=false`;
 
-  fact(`Price ${fmtMoney(md.current_price?.[VS])} (24h ${fmtPct(md.price_change_percentage_24h_in_currency?.[VS])}, 7d ${fmtPct(md.price_change_percentage_7d_in_currency?.[VS])}, 30d ${fmtPct(md.price_change_percentage_30d_in_currency?.[VS])})`, cgUrl);
-  fact(`Market cap ${fmtMoney(md.market_cap?.[VS])} · rank ${md.market_cap_rank ?? "unranked"} · 24h volume ${fmtMoney(md.total_volume?.[VS])}`, cgUrl);
-  fact(`Circulating supply ${md.circulating_supply ? md.circulating_supply.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "not reported by CoinGecko"}${md.ath?.[VS] ? ` · ATH ${fmtMoney(md.ath[VS])}` : ""}`, cgUrl);
+  fact(`Price ${fmtMoney(md.current_price?.[state.currency])} (24h ${fmtPct(md.price_change_percentage_24h_in_currency?.[state.currency])}, 7d ${fmtPct(md.price_change_percentage_7d_in_currency?.[state.currency])}, 30d ${fmtPct(md.price_change_percentage_30d_in_currency?.[state.currency])})`, cgUrl);
+  fact(`Market cap ${fmtMoney(md.market_cap?.[state.currency])} · rank ${md.market_cap_rank ?? "unranked"} · 24h volume ${fmtMoney(md.total_volume?.[state.currency])}`, cgUrl);
+  fact(`Circulating supply ${md.circulating_supply ? md.circulating_supply.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "not reported by CoinGecko"}${md.ath?.[state.currency] ? ` · ATH ${fmtMoney(md.ath[VS])}` : ""}`, cgUrl);
   if (mint) fact(`Solana mint ${mint}`, cgUrl); else fact(`No Solana contract listed by CoinGecko`, cgUrl);
 
   try {
-    const chart = await api(CG, `/coins/${coin.id}/market_chart?vs_currency=${VS}&days=30&interval=daily`, 15);
+    const chart = await api(CG, `/coins/${coin.id}/market_chart?vs_currency=${state.currency}&days=30&interval=daily`, 15);
     const prices = (chart.prices || []).map((p) => p[1]);
     if (prices.length > 2) {
       const hi = Math.max(...prices), lo = Math.min(...prices);
       const rets = prices.slice(1).map((p, i) => Math.log(p / prices[i]));
       const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
       const sd = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / rets.length) * Math.sqrt(365) * 100;
-      fact(`30-day range ${fmtMoney(lo)} – ${fmtMoney(hi)} · annualized volatility ${sd.toFixed(0)}% (computed from CoinGecko daily closes)`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${VS}&days=30&interval=daily`);
-    } else fact(`30-day price series: not enough data points`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${VS}&days=30&interval=daily`);
-  } catch (e) { fact(`30-day price series unavailable right now (${e.message})`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${VS}&days=30&interval=daily`); }
+      fact(`30-day range ${fmtMoney(lo)} – ${fmtMoney(hi)} · annualized volatility ${sd.toFixed(0)}% (computed from CoinGecko daily closes)`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${state.currency}&days=30&interval=daily`);
+    } else fact(`30-day price series: not enough data points`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${state.currency}&days=30&interval=daily`);
+  } catch (e) { fact(`30-day price series unavailable right now (${e.message})`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${state.currency}&days=30&interval=daily`); }
 
   if (mint) {
     const poolsUrl = `${GT}/networks/solana/tokens/${mint}/pools`;
