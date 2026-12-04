@@ -60,6 +60,15 @@ async function api(base, path, ttlMin = 10) {
   if (!res.ok) throw new Error(`${base.includes("geckoterminal") ? "GeckoTerminal" : "CoinGecko"} returned HTTP ${res.status}`);
   const data = await res.json();
   cache.set(url, { at: Date.now(), data });
+
+const RPC = "https://api.mainnet-beta.solana.com";
+async function rpc(method, params) {
+  const res = await fetch(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  if (!res.ok) throw new Error(`Solana RPC returned HTTP ${res.status}`);
+  const j = await res.json();
+  if (j.error) throw new Error(j.error.message || "Solana RPC error");
+  return j.result;
+}
   data.__asOf = Date.now();
   return data;
 }
@@ -344,6 +353,7 @@ async function openDetail(id) {
 }
 function renderDetail(root, coin) {
   const md = coin.market_data || {};
+  let vol30 = null, topLiq = null, poolCount = null, buys = null, sells = null, top10pct = null, rpcTried = false;
   const mint = coin.platforms?.solana || null;
   const chg = md.price_change_percentage_24h_in_currency?.[state.currency];
   const spark = md.sparkline_7d?.price || [];
@@ -391,7 +401,7 @@ function renderDetail(root, coin) {
 async function buildMemo(coin, mint, card) {
   const facts = [], sources = [];
   const addSource = (u) => { if (!sources.includes(u)) sources.push(u); return sources.indexOf(u) + 1; };
-  const fact = (text, url) => facts.push({ text, n: addSource(url) });
+  const fact = (text, url) => facts.push({ text, n: url ? addSource(url) : null });
   const md = coin.market_data || {};
   const cgUrl = `${CG}/coins/${coin.id}?localization=false&tickers=false&community_data=false&developer_data=false`;
 
@@ -408,6 +418,7 @@ async function buildMemo(coin, mint, card) {
       const rets = prices.slice(1).map((p, i) => Math.log(p / prices[i]));
       const mean = rets.reduce((a, b) => a + b, 0) / rets.length;
       const sd = Math.sqrt(rets.reduce((a, b) => a + (b - mean) ** 2, 0) / rets.length) * Math.sqrt(365) * 100;
+      vol30 = sd;
       fact(`30-day range ${fmtMoney(lo)} – ${fmtMoney(hi)} · annualized volatility ${sd.toFixed(0)}% (computed from CoinGecko daily closes)`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${state.currency}&days=30&interval=daily`);
     } else fact(`30-day price series: not enough data points`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${state.currency}&days=30&interval=daily`);
   } catch (e) { fact(`30-day price series unavailable right now (${e.message})`, `${CG}/coins/${coin.id}/market_chart?vs_currency=${state.currency}&days=30&interval=daily`); }
@@ -417,25 +428,75 @@ async function buildMemo(coin, mint, card) {
     try {
       const pools = await api(GT, `/networks/solana/tokens/${mint}/pools`, 15);
       const list = pools.data || [];
+      poolCount = list.length;
       if (list.length === 0) fact(`GeckoTerminal lists no Solana DEX pools for this mint`, poolsUrl);
       else {
         const top = list[0].attributes;
         const dex = list[0].relationships?.dex?.data?.id || "unknown DEX";
+        topLiq = top.reserve_in_usd != null ? Number(top.reserve_in_usd) : null;
+        buys = top.transactions?.h24?.buys ?? null;
+        sells = top.transactions?.h24?.sells ?? null;
         fact(`Deepest Solana pool: ${top.name} on ${dex} — liquidity ${fmtUsd(top.reserve_in_usd)}, 24h volume ${fmtUsd(top.volume_usd?.h24)}, 24h trades ${top.transactions?.h24?.buys ?? "n/a"} buys / ${top.transactions?.h24?.sells ?? "n/a"} sells`, poolsUrl);
         fact(`Total Solana pools tracked: ${list.length}`, poolsUrl);
       }
     } catch (e) { fact(`GeckoTerminal pool data unavailable right now (${e.message})`, poolsUrl); }
   }
 
+  if (mint) {
+    rpcTried = true;
+    try {
+      const sup = await rpc("getTokenSupply", [mint]);
+      const lac = await rpc("getTokenLargestAccounts", [mint]);
+      const supplyUi = sup?.value?.uiAmount;
+      const top10 = (lac?.value || []).slice(0, 10).reduce((a, x) => a + (x.uiAmount || 0), 0);
+      if (supplyUi) {
+        top10pct = (top10 / supplyUi) * 100;
+        fact(`On-chain total supply ${supplyUi.toLocaleString("en-US", { maximumFractionDigits: 0 })} · top 10 holder accounts ${top10pct.toFixed(1)}% of supply (Solana RPC)`, RPC);
+      } else fact(`Solana RPC returned no supply figure for this mint`, RPC);
+    } catch (e) { fact(`Solana RPC on-chain data unavailable right now (${e.message})`, RPC); }
+  }
+
+  if (mint) {
+    let score = 100;
+    const reasons = [];
+    const mcapUsd = md.market_cap?.usd, volUsd = md.total_volume?.usd;
+    if (poolCount === 0) { score -= 50; reasons.push([-50, `no Solana DEX pools found on GeckoTerminal`]); }
+    else if (poolCount != null) {
+      if (topLiq != null) {
+        if (topLiq < 10000) { score -= 40; reasons.push([-40, `deepest pool liquidity only ${fmtUsd(topLiq)}`]); }
+        else if (topLiq < 100000) { score -= 25; reasons.push([-25, `deepest pool liquidity ${fmtUsd(topLiq)} is shallow`]); }
+        else if (topLiq < 1000000) { score -= 10; reasons.push([-10, `deepest pool liquidity ${fmtUsd(topLiq)} is modest`]); }
+      }
+      if (buys != null && sells != null) {
+        if (sells > buys * 2) { score -= 15; reasons.push([-15, `sells (${sells}) more than double buys (${buys}) in 24h pool trades`]); }
+        else if (sells > buys) { score -= 5; reasons.push([-5, `more sells (${sells}) than buys (${buys}) in 24h pool trades`]); }
+      }
+    }
+    if (mcapUsd && volUsd != null && volUsd / mcapUsd < 0.005) { score -= 10; reasons.push([-10, `24h volume is ${(volUsd / mcapUsd * 100).toFixed(2)}% of market cap`]); }
+    if (vol30 != null) {
+      if (vol30 > 200) { score -= 15; reasons.push([-15, `30d annualized volatility ${vol30.toFixed(0)}% is extreme`]); }
+      else if (vol30 > 100) { score -= 5; reasons.push([-5, `30d annualized volatility ${vol30.toFixed(0)}% is high`]); }
+    }
+    if (top10pct != null) {
+      if (top10pct > 80) { score -= 25; reasons.push([-25, `top 10 holder accounts control ${top10pct.toFixed(1)}% of supply`]); }
+      else if (top10pct > 50) { score -= 10; reasons.push([-10, `top 10 holder accounts control ${top10pct.toFixed(1)}% of supply`]); }
+    }
+    score = Math.max(0, Math.min(100, score));
+    const label = score >= 70 ? "lower on-chain risk" : score >= 40 ? "elevated on-chain risk" : "high on-chain risk";
+    fact(`On-chain risk snapshot: ${score}/100 (${label}) — heuristic from the sourced figures only, CEX and off-chain data not included; not financial advice`);
+    reasons.forEach(([d, t]) => fact(`  − ${t} (${d})`));
+    if (reasons.length === 0) fact(`  − no deductions from the sourced figures`);
+  }
+
   const box = el("div", "memo");
   box.innerHTML = `<h3>Memo — ${esc(coin.name)} (${esc(coin.symbol.toUpperCase())})</h3><ul>` +
-    facts.map((f) => `<li>${esc(f.text)} <a href="${esc(f.n && sources[f.n - 1])}" target="_blank" rel="noopener">[${f.n}]</a></li>`).join("") +
+    facts.map((f) => `<li>${esc(f.text)}${f.n ? ` <a href="${esc(sources[f.n - 1])}" target="_blank" rel="noopener">[${f.n}]</a>` : ""}</li>`).join("") +
     `</ul><div class="srcs"><b>Sources (CoinGecko API / GeckoTerminal API):</b><ul>` +
     sources.map((s, i) => `<li>[${i + 1}] <a href="${esc(s)}" target="_blank" rel="noopener">${esc(s)}</a></li>`).join("") +
     `</ul></div><div class="note">Generated ${new Date().toLocaleString("id-ID")} · figures are as-reported by the sources above; stale or missing data is flagged inline.</div>`;
   const copy = el("button", "copy-btn", "Copy memo as Markdown");
   copy.onclick = () => {
-    const mdText = [`# Memo — ${coin.name} (${coin.symbol.toUpperCase()})`, "", ...facts.map((f) => `- ${f.text} [${f.n}]`), "", "**Sources**", ...sources.map((s, i) => `[${i + 1}] ${s}`)].join("\n");
+    const mdText = [`# Memo — ${coin.name} (${coin.symbol.toUpperCase()})`, "", ...facts.map((f) => `- ${f.text}${f.n ? ` [${f.n}]` : ""}`), "", "**Sources**", ...sources.map((s, i) => `[${i + 1}] ${s}`)].join("\n");
     navigator.clipboard.writeText(mdText).then(() => { copy.textContent = "Copied ✓"; setTimeout(() => (copy.textContent = "Copy memo as Markdown"), 1500); });
   };
   box.appendChild(copy);
