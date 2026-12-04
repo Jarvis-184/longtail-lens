@@ -366,7 +366,8 @@ async function buildMemo(coin, mint, card) {
       if (list.length === 0) fact(`GeckoTerminal lists no Solana DEX pools for this mint`, poolsUrl);
       else {
         const top = list[0].attributes;
-        fact(`Deepest Solana pool: ${top.name} on ${top.dex_id} — liquidity ${fmtUsd(top.reserve_in_usd)}, 24h volume ${fmtUsd(top.volume_usd?.h24)}, 24h trades ${top.transactions?.h24?.buys ?? "n/a"} buys / ${top.transactions?.h24?.sells ?? "n/a"} sells`, poolsUrl);
+        const dex = list[0].relationships?.dex?.data?.id || "unknown DEX";
+        fact(`Deepest Solana pool: ${top.name} on ${dex} — liquidity ${fmtUsd(top.reserve_in_usd)}, 24h volume ${fmtUsd(top.volume_usd?.h24)}, 24h trades ${top.transactions?.h24?.buys ?? "n/a"} buys / ${top.transactions?.h24?.sells ?? "n/a"} sells`, poolsUrl);
         fact(`Total Solana pools tracked: ${list.length}`, poolsUrl);
       }
     } catch (e) { fact(`GeckoTerminal pool data unavailable right now (${e.message})`, poolsUrl); }
