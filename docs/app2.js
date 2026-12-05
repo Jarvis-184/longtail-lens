@@ -99,8 +99,8 @@ function fmtVol(n) {
 }
 function fmtPct(n) {
   if (n == null || !isFinite(n)) return "n/a";
-  return `${n > 0 ? "+" : ""}
-
+  return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+}
 function marketRisk(c) {
   let score = 100;
   const reasons = [];
@@ -117,7 +117,6 @@ function marketRisk(c) {
   score = Math.max(0, Math.min(100, score));
   const label = score >= 70 ? "lower" : score >= 40 ? "elevated" : "high";
   return { score, label, reasons };
-}${n.toFixed(2)}%`;
 }
 function fmtUsd(n) {
   if (n == null || !isFinite(n)) return "n/a";
