@@ -141,3 +141,8 @@ main { max-width: 720px; margin: 0 auto; padding: 14px 14px 32px; }
 .mover-row img { width: 20px; height: 20px; border-radius: 50%; background: var(--blue-soft); }
 .mover-row .mover-sym { font-weight: 600; flex: 1; }
 .mover-row .mover-pct { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.risk-pill { display: inline-block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; border-radius: 999px; padding: 1px 7px; margin-top: 3px; }
+.risk-pill.lower { background: #dcfce7; color: #15803d; }
+.risk-pill.elevated { background: #fef3c7; color: #b45309; }
+.risk-pill.high { background: #fee2e2; color: #b91c1c; }

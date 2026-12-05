@@ -99,7 +99,25 @@ function fmtVol(n) {
 }
 function fmtPct(n) {
   if (n == null || !isFinite(n)) return "n/a";
-  return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+  return `${n > 0 ? "+" : ""}
+
+function marketRisk(c) {
+  let score = 100;
+  const reasons = [];
+  const mc = c.market_cap || 0, vol = c.total_volume || 0;
+  if (mc > 0) {
+    const liq = vol / mc;
+    if (liq < 0.01) { score -= 30; reasons.push("very thin volume vs market cap"); }
+    else if (liq < 0.05) { score -= 15; reasons.push("low volume vs market cap"); }
+    if (mc < 25000000) { score -= 10; reasons.push("micro market cap"); }
+  } else { score -= 20; reasons.push("no market cap data"); }
+  const chg = Math.abs(c[pctKey()] ?? 0);
+  if (chg > 20) { score -= 15; reasons.push("very volatile 24h move"); }
+  else if (chg > 10) { score -= 5; reasons.push("volatile 24h move"); }
+  score = Math.max(0, Math.min(100, score));
+  const label = score >= 70 ? "lower" : score >= 40 ? "elevated" : "high";
+  return { score, label, reasons };
+}${n.toFixed(2)}%`;
 }
 function fmtUsd(n) {
   if (n == null || !isFinite(n)) return "n/a";
@@ -264,6 +282,7 @@ function renderList() {
       <div class="coin-id">
         <div class="coin-name">${esc(c.name)} <span class="coin-sym">${esc(c.symbol)}</span></div>
         <div class="coin-vol">Vol ${fmtVol(c.total_volume)}</div>
+        ${(() => { const r = marketRisk(c); return `<div class="risk-pill ${r.label}" title="Market risk ${r.score}/100 (${r.reasons.join("; ") || "no deductions"}) — heuristic from CoinGecko price/volume/mcap only; not financial advice">Risk: ${r.label}</div>`; })()}
       </div>
       <div class="coin-right">
         <div class="coin-price">${fmtMoney(c.current_price)}</div>
@@ -498,6 +517,9 @@ async function buildMemo(coin, mint, card) {
     reasons.forEach(([d, t]) => fact(`  − ${t} (${d})`));
     if (reasons.length === 0) fact(`  − no deductions from the sourced figures`);
   }
+
+  window.LensMemo = { coin: { id: coin.id, name: coin.name, symbol: coin.symbol.toUpperCase() }, mint, facts, sources, generated: Date.now() };
+  if (window.LensAssistant && window.LensAssistant.onMemo) window.LensAssistant.onMemo(window.LensMemo);
 
   const box = el("div", "memo");
   box.innerHTML = `<h3>Memo — ${esc(coin.name)} (${esc(coin.symbol.toUpperCase())})</h3><ul>` +
