@@ -68,8 +68,18 @@ free public APIs — no backend, no keys, no wallet:
   agent fetches CoinGecko market data, the 30-day series and GeckoTerminal
   Solana pools, and writes a memo where every figure links to its source
   endpoint. Missing or stale data is flagged inline, never estimated.
+- For tokens with a Solana mint the memo adds an **on-chain security line**
+  (holder count, top-10 holder share, mint/freeze authority status, honeypot
+  flag, GeckoTerminal score) and a **0-100 risk snapshot** with its reasoning
+  spelled out, computed only from the figures already fetched.
 - Attribution: every data block links to the CoinGecko or GeckoTerminal
   endpoint it came from.
+
+Screenshots:
+
+| Market browser | Coin page | Generated memo |
+| --- | --- | --- |
+| ![Market browser](docs/screenshots/market.png) | ![Coin page](docs/screenshots/coin.png) | ![Generated memo](docs/screenshots/memo.png) |
 
 ## How it works
 
@@ -83,3 +93,38 @@ input ─▶ resolve (search / mint detection)
 
 Data sources: CoinGecko API v3 and GeckoTerminal API v2 (both CoinGecko).
 No wallet, no signing, no onchain writes — the agent only reads public data.
+
+## How CoinGecko API is used
+
+Plain REST, no SDK and no MCP: `src/client.ts` (CLI) and `docs/app2.js` (web)
+both call `https://api.coingecko.com/api/v3` directly with `fetch`:
+
+- `/search` — resolve a ticker or name to a coin id
+- `/coins/{id}` — price, market cap, rank, volume, supply, ATH, categories,
+  and the token's Solana contract address (`platforms.solana`)
+- `/coins/{id}/market_chart?days=30` — daily series for the 30-day range and
+  the volatility proxy (stdev/mean of daily closes)
+- `/coins/markets` — the market browser list (web app)
+
+A key is optional: without one the free public endpoints are used (the client
+paces itself and retries on 429); set `COINGECKO_API_KEY` (demo or Analyst
+plan, sent as `x-cg-demo-api-key`) for higher limits. Responses are cached on
+disk for 15-60 minutes (`LENS_CACHE` overrides the location).
+
+## How Solana is used
+
+Longtail Lens is Solana-focused, read-only:
+
+- Mint resolution both ways: ticker/name → Solana mint (via CoinGecko
+  `platforms.solana`), and a pasted base58 mint → coin (via GeckoTerminal).
+- On-chain markets: GeckoTerminal `/networks/solana/tokens/{mint}/pools` gives
+  the deepest DEX pool (liquidity, 24h volume, buys/sells) and pool count.
+- Token security: GeckoTerminal `/networks/solana/tokens/{mint}/info` gives
+  holder count, top-10 holder share, mint/freeze authority status, the
+  honeypot flag and the GT score — summarized as a 0-100 risk snapshot with
+  the reasoning printed next to it.
+
+No wallet connection, no signing and no on-chain writes anywhere: the agent
+only reads public endpoints. (Direct Solana RPC calls are intentionally not
+used — public RPC endpoints block browser traffic, and every figure here is
+available from CoinGecko APIs with a citable URL.)
